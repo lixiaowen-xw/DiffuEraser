@@ -303,6 +303,7 @@ class DiffuEraser:
         noise = repeat(noise_pre, "t c h w->(repeat t) c h w", repeat=n_clip)[:real_video_length,...]
         
         ################  prepare priori  ################
+        print("prepare priori...")
         images_preprocessed = []
         for image in prioris:
             image = self.image_processor.preprocess(image, height=tar_height, width=tar_width).to(dtype=torch.float32)
@@ -325,6 +326,8 @@ class DiffuEraser:
         validation_masks_input_ori = copy.deepcopy(validation_masks_input)
         resized_frames_ori = copy.deepcopy(resized_frames)
         ################  Pre-inference  ################
+        print("Pre-inference...")
+        
         if n_total_frames > nframes*2: ## do pre-inference only when number of input frames is larger than nframes*2
             ## sample
             step = n_total_frames / nframes
@@ -360,6 +363,7 @@ class DiffuEraser:
                 # we always cast to float32 as this does not cause significant overhead and is compatible with bfloat16
                 video = video.float()
                 return video
+            
             with torch.no_grad():
                 video_tensor_temp = decode_latents(latents_pre_out, weight_dtype=torch.float16)
                 images_pre_out  = self.image_processor.postprocess(video_tensor_temp, output_type="pil")
@@ -380,6 +384,8 @@ class DiffuEraser:
 
         ################  Frame-by-frame inference  ################
         ## add priori
+        print("frame-by-frame inference...")
+        
         noisy_latents = self.noise_scheduler.add_noise(latents, noise, timesteps) 
         latents = noisy_latents
         with torch.no_grad():
@@ -399,6 +405,7 @@ class DiffuEraser:
         torch.cuda.empty_cache()
 
         ################ Compose ################
+        print("compose...")
         binary_masks = validation_masks_input_ori
         mask_blurreds = []
         if blended:

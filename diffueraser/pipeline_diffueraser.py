@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import copy
 import torch
 import torch.nn.functional as F
+from tqdm import tqdm
 from transformers import CLIPImageProcessor, CLIPTextModel, CLIPTokenizer, CLIPVisionModelWithProjection
 
 from diffusers.image_processor import PipelineImageInput, VaeImageProcessor
@@ -1187,7 +1188,6 @@ class StableDiffusionDiffuEraserPipeline(
         count = torch.zeros_like(latents)
         value = torch.zeros_like(latents)
         
-
         # 8. Denoising loop
         num_warmup_steps = len(timesteps) - num_inference_steps * self.scheduler.order
         is_unet_compiled = is_compiled_module(self.unet)
@@ -1207,7 +1207,7 @@ class StableDiffusionDiffuEraserPipeline(
                     scheduler_status_choose = scheduler_status
 
 
-                for j, context in enumerate(context_list_choose):
+                for j, context in tqdm(enumerate(context_list_choose)):
                     self.scheduler.__dict__.update(scheduler_status_choose[j])
 
                     latents_j = latents[context, :, :, :]
@@ -1321,6 +1321,7 @@ class StableDiffusionDiffuEraserPipeline(
                         callback(step_idx, t, latents)
 
 
+        print("finish denoising loop")
         # If we do sequential model offloading, let's offload unet and brushnet
         # manually for max memory savings
         if hasattr(self, "final_offload_hook") and self.final_offload_hook is not None:
