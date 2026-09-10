@@ -107,6 +107,16 @@ def get_frames_context_swap(total_frames=192, overlap=4, num_frames_per_clip=24)
             context_list_swap.append(sample_interval[n-num_frames_per_clip:n])
     return context_list, context_list_swap
 
+def _get_context_overlaps(contexts):
+    """Find overlap positions from the frame schedule without reading GPU tensors."""
+    seen_frames = set()
+    overlaps = []
+    for context in contexts:
+        overlaps.append([index for index, frame in enumerate(context) if frame in seen_frames])
+        seen_frames.update(context)
+    return overlaps
+
+
 @dataclass
 class DiffuEraserPipelineOutput(BaseOutput):
     frames: Union[torch.Tensor, np.ndarray]
@@ -1182,9 +1192,10 @@ class StableDiffusionDiffuEraserPipeline(
 
         overlap = num_frames//4
         context_list, context_list_swap = get_frames_context_swap(video_length, overlap=overlap, num_frames_per_clip=num_frames)
+        context_overlaps = _get_context_overlaps(context_list)
+        context_overlaps_swap = _get_context_overlaps(context_list_swap)
         scheduler_status = [copy.deepcopy(self.scheduler.__dict__)] * len(context_list)
         scheduler_status_swap = [copy.deepcopy(self.scheduler.__dict__)] * len(context_list_swap)
-        count = torch.zeros_like(latents)
         value = torch.zeros_like(latents)
         
 
@@ -1196,14 +1207,15 @@ class StableDiffusionDiffuEraserPipeline(
         with self.progress_bar(total=num_inference_steps) as progress_bar:
             for i, t in enumerate(timesteps):
                 
-                count.zero_()
                 value.zero_()
                 ## swap
                 if (i%2==1):
                     context_list_choose = context_list_swap
+                    context_overlaps_choose = context_overlaps_swap
                     scheduler_status_choose = scheduler_status_swap
                 else:
                     context_list_choose = context_list
+                    context_overlaps_choose = context_overlaps
                     scheduler_status_choose = scheduler_status
 
 
@@ -1288,12 +1300,10 @@ class StableDiffusionDiffuEraserPipeline(
                     # compute the previous noisy sample x_t -> x_t-1
                     latents_j = self.scheduler.step(noise_pred, t, latents_j, **extra_step_kwargs, return_dict=False)[0]
 
-                    count[context, ...] += 1
-
                     if j==0:
                         value[context, ...] += latents_j
                     else:
-                        overlap_index_list = [index for index, value in enumerate(count[context, 0, 0, 0]) if value > 1]
+                        overlap_index_list = context_overlaps_choose[j]
                         overlap_cur = len(overlap_index_list)
                         ratio_next = torch.linspace(0, 1, overlap_cur+2)[1:-1]
                         ratio_pre = 1-ratio_next
