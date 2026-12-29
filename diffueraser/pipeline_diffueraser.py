@@ -1197,7 +1197,6 @@ class StableDiffusionDiffuEraserPipeline(
             for i, t in enumerate(timesteps):
                 
                 count.zero_()
-                value.zero_()
                 ## swap
                 if (i%2==1):
                     context_list_choose = context_list_swap
@@ -1301,7 +1300,10 @@ class StableDiffusionDiffuEraserPipeline(
                             value[context[i_overlap], ...] = value[context[i_overlap], ...]*ratio_pre[i_overlap] + latents_j[i_overlap, ...]*ratio_next[i_overlap]
                         value[context[i_overlap:num_frames], ...] = latents_j[i_overlap:num_frames, ...]
 
-                latents = value.clone()
+                # Keep this output intact for the next step and any callbacks.
+                latents = value
+                if i + 1 < len(timesteps):
+                    value = torch.zeros_like(latents)
 
                 if callback_on_step_end is not None:
                     callback_kwargs = {}
